@@ -1,0 +1,136 @@
+"""Собрать два отчёта урока из CSV и проектных настроек."""
+
+import csv
+from html import escape
+import re
+
+from analyze import PROCESSED, ROOT
+from fetch import SOURCE
+
+SKILL = ".opencode/skills/html-report"
+AGENT = ".opencode/agents/plan-reviewer.md"
+COMMAND = (
+    "python3 scripts/fetch.py && python3 scripts/analyze.py && "
+    "python3 scripts/build.py && python3 scripts/build_report.py"
+)
+
+
+def fill(template, **values):
+    for key, value in values.items():
+        template = template.replace("{{" + key + "}}", escape(str(value)))
+    return template
+
+
+def repeat(template, pattern, entries):
+    block = re.search(pattern, template, re.DOTALL).group()
+    return template.replace(block, "\n".join(fill(block, **entry) for entry in entries))
+
+
+def render(template, filename, kpis, bars, rows, **fields):
+    template = repeat(template, r"<article>.*?</article>", [
+        dict(МЕТРИКА=label, KPI=value, ПОЯСНЕНИЕ=note) for label, value, note in kpis
+    ])
+    maximum = max((value for _, value in bars), default=0)
+    template = repeat(template, r'<div class="bar">\s*<span>.*?</b>\s*</div>', [
+        dict(ГРУППА=label, ШИРИНА=f"{100 * value / maximum if maximum else 0:.1f}",
+             ЗНАЧЕНИЕ=value)
+        for label, value in bars
+    ])
+    template = repeat(template, r"<tr><td>{{СТРОКА}}.*?</tr>", [
+        dict(СТРОКА=label, ЧИСЛО=value) for label, value in rows
+    ])
+    html = fill(template, КОМАНДА=COMMAND, **fields)
+    if "{{" in html or "}}" in html:
+        raise ValueError(f"Не заполнен шаблон {filename}")
+    reports = ROOT / "reports"
+    reports.mkdir(exist_ok=True)
+    (reports / filename).write_text(html, encoding="utf-8")
+    print(f"reports/{filename}")
+
+
+def main():
+    template = (ROOT / SKILL / "template.html").read_text(encoding="utf-8")
+    with (PROCESSED / "summary.csv").open(encoding="utf-8", newline="") as source:
+        summary = {row["metric"]: row["value"] for row in csv.DictReader(source)}
+    stamp = summary.pop("export_date")
+    metrics = {key: int(value) for key, value in summary.items()}
+    with (PROCESSED / "layouts.csv").open(encoding="utf-8", newline="") as source:
+        layouts = list(csv.DictReader(source))
+    checked = len(layouts)
+    invalid = sum(
+        int(row["repeated_source_rows"]) + int(row["adjacent_source_columns"]) > 0
+        for row in layouts
+    )
+    if checked != metrics["checked_layouts"] or sum(
+        int(row["repeated_source_rows"]) + int(row["adjacent_source_columns"])
+        for row in layouts
+    ) != metrics["layout_violations"]:
+        raise ValueError("Итоги layouts.csv и summary.csv не совпадают")
+    pairs = metrics["study_pairs"]
+    special = metrics["special_cells_per_sheet"]
+    dimensions = f'{metrics["sample_rows"]} × {metrics["sample_columns"]}'
+    render(
+        template, "report.html",
+        [("Учебные пары", pairs, "Картинка и подпись из DOCX"),
+         ("Размер листа", dimensions, "Строки × столбцы"),
+         ("Проверенные раскладки", checked, f"С нарушениями: {invalid}"),
+         ("Максимум баллов", metrics["max_training_score"], "Для тренажёра")],
+        [("Обычные ячейки", pairs), ("Особые ячейки", special)],
+        [("Листов без нарушений", checked - invalid), ("Листов с нарушениями", invalid),
+         ("Всего нарушений", metrics["layout_violations"]),
+         ("Максимальный балл", metrics["max_training_score"])],
+        ТЕМА="Проверка набора «Соответствия»",
+        ВЫВОД=f"В источнике {pairs} учебных пар. В образце {dimensions} ячеек, "
+              f"из них {special} особых. Среди {checked} проверенных раскладок "
+              f"листов с нарушениями: {invalid}.",
+        ВЫГРУЗКА=f"Выгрузка {stamp}", ДАТА=stamp,
+        ГРАФИК="Состав тренировочного листа", ТАБЛИЦА="Итоговые проверки",
+        ПРИЗНАК="Проверка", ПОКАЗАТЕЛЬ="Количество",
+        РЕКОМЕНДАЦИЯ="Соберите тренажёр по README и откройте его локально.",
+        ИСТОЧНИК=SOURCE,
+        МЕТОДИКА="Использована последняя полная пара DOCX. Подписи сопоставлены с картинками "
+                  "по позиции в учебной таблице. Перестановки базовой сетки проверены на "
+                  "повтор исходной строки и соседство изображений из исходного столбца. "
+                  "Максимум баллов — число ячеек × 2.",
+        ОГРАНИЧЕНИЯ="Образец — с предыдущего финала. Примеры особых ячеек учебные. "
+                    "Проверка раскладок не измеряет эффект тренировок. "
+                    "Исходные DOCX и HTML со встроенными изображениями остаются локально.",
+    )
+
+    for config in (AGENT, f"{SKILL}/SKILL.md", "AGENTS.md"):
+        if not (ROOT / config).is_file():
+            raise ValueError(f"Не найден файл настроек: {config}")
+    render(
+        template, "harness.html",
+        [("Инструкции проекта", 1, "AGENTS.md"), ("Субагенты", 1, "plan-reviewer"),
+         ("Проектные скиллы", 1, "html-report"), ("Проектные MCP", 0, "Нет настроек")],
+        [("Субагенты", 1), ("Скиллы", 1), ("Проектные MCP", 0)],
+        [
+            ("AGENTS.md · инструкции", "Описывает структуру проекта, запрещает вручную "
+             "править сырые данные и коммитить токены. Сам файл не выдаёт разрешений."),
+            (f"plan-reviewer · субагент · {AGENT}", "Проверяет план и официальный источник. "
+             "Правки разрешены только в PLAN_REVIEW.md. curl разрешён, "
+             "остальные команды оболочки требуют подтверждения."),
+            (f"html-report · скилл · {SKILL}/", "Описывает сборку и проверку автономного "
+             "HTML по шаблону. Отдельных разрешений не задаёт."),
+        ],
+        ТЕМА="Как устроена работа с агентом",
+        ВЫВОД="Пользователь → OpenCode (GPT-6.2 Sol в рабочей сессии) → AGENTS.md → "
+              "plan-reviewer и html-report → scripts/ → data/ → reports/.",
+        ВЫГРУЗКА="Настройки проекта", ДАТА=stamp,
+        ГРАФИК="Компоненты проекта", ТАБЛИЦА="Настройки, назначение и права",
+        ПРИЗНАК="Компонент и путь", ПОКАЗАТЕЛЬ="Назначение и права",
+        РЕКОМЕНДАЦИЯ="При изменении состава проектных настроек обновите описание "
+                      "в scripts/build_report.py и пересоберите отчёт.",
+        ИСТОЧНИК="AGENTS.md, .opencode/agents/, .opencode/skills/",
+        МЕТОДИКА="OpenCode и браузерный инструмент Playwright использовались в рабочей сессии. "
+                  "Playwright не настроен в репозитории; сборка от него не зависит. "
+                  "Фиксации модели в проекте нет.",
+        ОГРАНИЧЕНИЯ="В репозитории нет opencode.json, проектных MCP или пользовательских "
+                    "команд: достаточно стандартной библиотеки Python, настроек ревьюера "
+                    "и скилла отчёта. Глобальные настройки рабочей сессии не экспортируются.",
+    )
+
+
+if __name__ == "__main__":
+    main()

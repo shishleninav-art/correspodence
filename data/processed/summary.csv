@@ -1,0 +1,10 @@
+metric,value
+export_date,2026-12-18
+study_pairs,25
+sample_rows,6
+sample_columns,5
+ordinary_images_per_sheet,25
+special_cells_per_sheet,5
+checked_layouts,100
+layout_violations,0
+max_training_score,60

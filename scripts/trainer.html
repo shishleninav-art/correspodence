@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Соответствия — Наше наследие</title>
+<style>
+  body { margin: 1rem auto; padding: 0 1rem; max-width: 68rem; font: 1rem system-ui, sans-serif; }
+  h1 { margin-bottom: .25rem; }
+  button, input { font: inherit; }
+  button { padding: .5rem 1rem; }
+  #timer { font-variant-numeric: tabular-nums; font-weight: bold; }
+  .sheet { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; }
+  .cell { min-width: 0; border: 1px solid #888; padding: .25rem; overflow-wrap: anywhere; }
+  .study .cell { display: grid; place-items: center; height: clamp(2rem, 10vh, 7rem); text-align: center; }
+  .cell img { width: 100%; height: 100%; min-height: 0; object-fit: contain; filter: grayscale(1); }
+  .cell input { box-sizing: border-box; width: 100%; }
+  .cell p { margin: .25rem 0; }
+  .result-correct { background: #dcf6e5; border-color: #25804a; }
+  .result-partial { background: #ffedcf; border-color: #a95700; }
+  .result-incorrect { background: #ffe3e3; border-color: #ad3030; }
+  .solution img { display: block; max-height: 7rem; }
+</style>
+<main>
+  <h1>Соответствия</h1>
+  <p id="status" aria-live="polite">Запомните 30 ячеек за минуту. Затем будет 8 минут на ответы.</p>
+  <p id="timer" aria-label="Оставшееся время"></p>
+  <button id="start">Начать</button>
+  <div id="board"></div>
+  <p><button id="finish" hidden>Готово</button></p>
+  <p><button id="solutions" aria-controls="board" aria-expanded="false" hidden>Посмотреть правильные ответы</button></p>
+</main>
+<script>
+const data = __TRAINER_DATA__;
+const board = document.querySelector("#board");
+const statusText = document.querySelector("#status");
+const timer = document.querySelector("#timer");
+const start = document.querySelector("#start");
+const finishButton = document.querySelector("#finish");
+const solutionsButton = document.querySelector("#solutions");
+
+const options = [
+  ...Object.values(data.images).map(cell => cell.answer),
+  ...Object.values(data.special).flatMap(cell => [cell.answer, cell.type]),
+];
+const sortedOptions = [...new Set(options)].sort((a, b) => a.localeCompare(b, "ru"));
+
+function shuffledLabels() {
+  const labels = [1, 2, 3, 4, 5];
+  for (let i = labels.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [labels[i], labels[j]] = [labels[j], labels[i]];
+  }
+  return labels;
+}
+
+function createSheet() {
+  const rows = shuffledLabels();
+  const columns = shuffledLabels();
+  return data.grid.flatMap((line, row) => line.map((key, column) => {
+    if (key === "--") return data.special[`${row + 1}${column + 1}`];
+    return data.images[`${rows[key[0] - 1]}${columns[key[1] - 1]}`];
+  }));
+}
+
+function renderSheet(sheet, stage, renderCell) {
+  board.className = `sheet ${stage}`;
+  board.replaceChildren(...sheet.map((cell, index) => {
+    const element = document.createElement("div");
+    element.className = "cell";
+    renderCell(element, cell, index);
+    return element;
+  }));
+}
+
+function countdown(seconds, finish) {
+  const deadline = performance.now() + seconds * 1000;
+  function tick() {
+    const remaining = Math.max(0, Math.ceil((deadline - performance.now()) / 1000));
+    timer.textContent = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
+    if (remaining === 0) {
+      clearInterval(interval);
+      finish();
+    }
+  }
+  const interval = setInterval(tick, 100);
+  tick();
+  return () => clearInterval(interval);
+}
+
+function score(cell, answer) {
+  const value = answer.trim();
+  if (value === cell.answer) return 2;
+  if (cell.initials && value.replace(/\.\s*/g, ".") === cell.initials) return 2;
+  if (cell.type && value.toLocaleLowerCase("ru") === cell.type) return 1;
+  return 0;
+}
+
+function showResults(sheet, inputs) {
+  const scores = sheet.map((cell, index) => score(cell, inputs[index].value));
+  const total = scores.reduce((sum, points) => sum + points, 0);
+  const exact = scores.filter(points => points === 2).length;
+  const partial = scores.filter(points => points === 1).length;
+  statusText.textContent = `Результат: ${total} из 60. Точных ответов: ${exact}. Частичных: ${partial}.`;
+  timer.textContent = "";
+  renderSheet(sheet, "results", (element, cell, index) => {
+    const result = ["incorrect", "partial", "correct"][scores[index]];
+    element.classList.add(`result-${result}`);
+    const position = document.createElement("strong");
+    position.textContent = `Ячейка ${index + 1} · ${scores[index]} б.`;
+    const submitted = document.createElement("p");
+    submitted.textContent = `Ваш ответ: ${inputs[index].value.trim() || "—"}`;
+    element.append(position, submitted);
+  });
+  solutionsButton.hidden = false;
+  solutionsButton.onclick = () => {
+    const expanded = solutionsButton.getAttribute("aria-expanded") === "true";
+    board.querySelectorAll(".cell").forEach((element, index) => {
+      if (expanded) {
+        element.querySelector(".solution").remove();
+        return;
+      }
+      const cell = sheet[index];
+      const solution = document.createElement("div");
+      solution.className = "solution";
+      const visual = document.createElement(cell.image ? "img" : "p");
+      if (cell.image) {
+        visual.src = cell.image;
+        visual.alt = "";
+      } else {
+        visual.textContent = cell.prompt;
+      }
+      const caption = document.createElement("p");
+      caption.textContent = `Правильный ответ: ${cell.answer}`;
+      solution.append(visual, caption);
+      element.append(solution);
+    });
+    solutionsButton.setAttribute("aria-expanded", String(!expanded));
+    solutionsButton.textContent = expanded ? "Посмотреть правильные ответы" : "Скрыть правильные ответы";
+  };
+  start.textContent = "Новая попытка";
+  start.hidden = false;
+  start.focus();
+}
+
+function showAnswerForm(sheet) {
+  statusText.textContent = "Введите ответы или выберите их из общего списка.";
+  const inputs = [];
+  const lists = [];
+  renderSheet(sheet, "answer-form", (element, cell, index) => {
+    const input = document.createElement("input");
+    const list = document.createElement("datalist");
+    list.id = `answers-${index}`;
+    input.setAttribute("list", list.id);
+    input.setAttribute("aria-label", `Строка ${Math.floor(index / 5) + 1}, столбец ${index % 5 + 1}`);
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    element.append(input, list);
+    inputs.push(input);
+    lists.push(list);
+  });
+  function updateOptions() {
+    const values = inputs.map(input => input.value.trim());
+    const counts = new Map();
+    for (const value of values) {
+      counts.set(value, (counts.get(value) || 0) + 1);
+    }
+    lists.forEach((list, index) => {
+      list.replaceChildren(...sortedOptions
+        .filter(answer => (counts.get(answer) || 0) <= Number(values[index] === answer))
+        .map(answer => {
+          const option = document.createElement("option");
+          option.value = answer;
+          return option;
+        }));
+    });
+  }
+  for (const input of inputs) input.addEventListener("input", updateOptions);
+  updateOptions();
+  function finish() {
+    stopTimer();
+    finishButton.hidden = true;
+    finishButton.onclick = null;
+    showResults(sheet, inputs);
+  }
+  const stopTimer = countdown(480, finish);
+  finishButton.onclick = finish;
+  finishButton.hidden = false;
+  inputs[0].focus();
+}
+
+start.addEventListener("click", () => {
+  const sheet = createSheet();
+  start.hidden = true;
+  solutionsButton.hidden = true;
+  solutionsButton.onclick = null;
+  solutionsButton.setAttribute("aria-expanded", "false");
+  solutionsButton.textContent = "Посмотреть правильные ответы";
+  statusText.textContent = "Запомните содержимое и расположение ячеек.";
+  renderSheet(sheet, "study", (element, cell) => {
+    if (cell.image) {
+      const image = document.createElement("img");
+      image.src = cell.image;
+      image.alt = "Изображение для запоминания";
+      element.append(image);
+    } else {
+      element.textContent = cell.prompt;
+    }
+  });
+  countdown(60, () => showAnswerForm(sheet));
+});
+</script>
+</html>

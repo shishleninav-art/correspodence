@@ -17,3 +17,11 @@ venv/
 env/
 .env
 .DS_Store
+
+# Локальные материалы олимпиады и результаты обработки
+/data/raw/*.docx
+/data/processed/*.csv
+!/data/processed/layouts.csv
+!/data/processed/summary.csv
+/data/processed/images/
+/programms/correspondence.html
