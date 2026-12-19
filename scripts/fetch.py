@@ -1,8 +1,10 @@
 """Скачать учебный PDF и образец DOCX для задания «Соответствия»."""
 
+import os
 from datetime import date
 from html.parser import HTMLParser
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from urllib.parse import urljoin, urlsplit
 from urllib.request import urlopen
 from zipfile import ZipFile
@@ -34,6 +36,17 @@ class AttachmentLinks(HTMLParser):
                 self.links[name] = urljoin(SOURCE, href)
 
 
+def save_new(path: Path, content: bytes) -> None:
+    with TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / "download"
+        staged.write_bytes(content)
+        # Публикуем закрытый файл атомарно, сохраняя результат параллельной загрузки.
+        try:
+            os.link(staged, path)
+        except FileExistsError:
+            pass
+
+
 def main():
     stamp = date.today().isoformat()
     RAW.mkdir(parents=True, exist_ok=True)
@@ -56,11 +69,7 @@ def main():
             else:
                 with ZipFile(BytesIO(content)) as document:
                     document.read("word/document.xml")
-            try:
-                with path.open("xb") as output:
-                    output.write(content)
-            except FileExistsError:
-                pass
+            save_new(path, content)
     for path in paths.values():
         print(path.relative_to(ROOT))
 

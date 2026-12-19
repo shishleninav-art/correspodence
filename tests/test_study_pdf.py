@@ -1,7 +1,10 @@
 import sys
 import unittest
+from contextlib import contextmanager
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 import pymupdf
 
@@ -11,6 +14,48 @@ import fetch
 
 
 class StudyPDF(unittest.TestCase):
+    def test_interrupted_download(self):
+        stamp = fetch.date.today().isoformat()
+        sample = (fetch.RAW / f"sample_{analyze.latest(fetch.RAW)}.docx").read_bytes()
+        html = b'<a href="/system/files/6b15691715b24a6041345da1/original/sample.docx">'
+        original_open = Path.open
+
+        @contextmanager
+        def interrupted(path, mode, **kwargs):
+            with original_open(path, mode, **kwargs) as output:
+                write = output.write
+
+                def partial_write(data):
+                    write(data[:10])
+                    raise OSError("disk full")
+
+                with patch.object(output, "write", partial_write):
+                    yield output
+
+        with TemporaryDirectory() as tmp:
+            raw = Path(tmp)
+            for name in ("study_2000-01-01.pdf", "sample_2000-01-01.docx", f"study_{stamp}.pdf"):
+                (raw / name).touch()
+            target = raw / f"sample_{stamp}.docx"
+            responses = [BytesIO(data) for data in (html, sample, html, sample)]
+            with patch.multiple(fetch, ROOT=raw, RAW=raw), patch.object(fetch, "urlopen", side_effect=responses):
+                with patch.object(Path, "open", interrupted), self.assertRaisesRegex(OSError, "disk full"):
+                    fetch.main()
+                self.assertFalse(target.exists())
+                self.assertEqual(len(list(raw.iterdir())), 3)
+                self.assertEqual(analyze.latest(raw), "2000-01-01")
+                fetch.main()
+                self.assertEqual(target.read_bytes(), sample)
+                self.assertEqual(analyze.latest(raw), stamp)
+
+    def test_save_does_not_overwrite(self):
+        with TemporaryDirectory() as tmp:
+            target = Path(tmp) / "study.pdf"
+            target.write_bytes(b"original")
+            fetch.save_new(target, b"replacement")
+            self.assertEqual(target.read_bytes(), b"original")
+            self.assertEqual(list(Path(tmp).iterdir()), [target])
+
     def test_links(self):
         parser = fetch.AttachmentLinks()
         parser.feed("""
