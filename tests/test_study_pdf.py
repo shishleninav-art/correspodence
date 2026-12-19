@@ -101,6 +101,18 @@ class StudyPDF(unittest.TestCase):
             self.assertEqual(pairs[i], (row, col, caption, name))
             self.assertTrue(images[name].startswith(b"\x89PNG\r\n\x1a\n"))
 
+    def test_full_tsiolkovsky_portrait(self):
+        path = fetch.RAW / f"study_{analyze.latest(fetch.RAW)}.pdf"
+        _, images = analyze.read_study(path)
+        portrait = pymupdf.Pixmap(images["images/1_1.png"])
+        self.assertEqual((portrait.width, portrait.height), (282, 390))
+        # Координаты портрета на исходном листе, независимо от разметки таблицы.
+        with pymupdf.open(path) as document:
+            clip = pymupdf.Rect(41.65, 36.5, 135.25, 166.1)
+            reference = document[0].get_pixmap(clip=clip, dpi=216)
+        # Верхняя линия сетки может попадать в первую строку исходника.
+        self.assertTrue(portrait.samples[portrait.stride:] == reference.samples[reference.stride:])
+
     def test_overhanging_edges(self):
         stamp = analyze.latest(fetch.RAW)
         _, images = analyze.read_study(fetch.RAW / f"study_{stamp}.pdf")

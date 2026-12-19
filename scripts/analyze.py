@@ -142,7 +142,7 @@ def read_study(path: Path) -> tuple[list, dict]:
                     raise ValueError(f"Нет ячейки или подписи в позиции {row}, {col}")
                 # Центр определяет столбец, но рисунок может быть шире ячейки.
                 inside = pymupdf.Rect(cell)
-                band = pymupdf.Rect(page.rect.x0, inside.y0 + 1, page.rect.x1, inside.y1 - 1)
+                band = pymupdf.Rect(page.rect.x0, inside.y0, page.rect.x1, inside.y1)
                 clips = [box & band for box in boxes if (box.tl + box.br) / 2 in inside]
                 clip = max(clips, key=lambda rect: rect.width * rect.height, default=None)
                 if not clip or clip.is_empty:
