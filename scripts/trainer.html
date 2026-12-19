@@ -4,10 +4,59 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Соответствия — Наше наследие</title>
 <style>
-  body { margin: 1rem auto; padding: 0 1rem; max-width: 68rem; font: 1rem system-ui, sans-serif; }
-  h1 { margin-bottom: .25rem; }
+  [hidden] { display: none !important; }
+  body { margin: 1rem auto; padding: 0 1rem; max-width: 68rem; font: 1rem system-ui, sans-serif; color: #17324a; background: #f3f7fb; }
+  header, .actions { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+  h1 { font-size: clamp(1.3rem, 5vw, 2rem); margin: 0; }
+  h2 { margin: .5rem 0; }
   button, input { font: inherit; }
-  button { padding: .5rem 1rem; }
+  button { padding: .7rem 1rem; min-height: 46px; border: none; border-radius: .85rem; font-weight: 650; color: white; background: #2856b2; cursor: pointer; }
+  button:hover { filter: brightness(.93); }
+  :focus-visible { outline: 3px solid #b24c00; outline-offset: 3px; }
+  .secondary { background: #e4edff; color: #204888; }
+  #menu { max-width: 48rem; margin: 9vh auto 0; text-align: center; }
+  .modes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(18rem,100%),1fr)); gap: 1rem; margin-top: 2rem; }
+  .modes article, #cards { padding: clamp(1rem,3vw,2rem); background: white; border-radius: 1.5rem; box-shadow: 0 8px 32px #14365e0c; }
+  .modes article { display: flex; flex-direction: column; align-items: center; }
+  .modes p { line-height: 1.5; flex: 1; }
+  .modes button, #check, #next, progress { width: 100%; }
+  .modes svg { width: 72px; height: 72px; }
+  #learn, #known { background: #087563; }
+  #unknown { background: #ffebd5; color: #863c05; }
+  #cards { max-width: 30rem; margin: 2vh auto; text-align: center; }
+  #cards p { margin: .5rem 0; }
+  progress { accent-color: #087563; height: .75rem; }
+  #photo { display: block; width: 100%; height: clamp(9rem,36dvh,21rem); object-fit: contain; margin: .75rem auto; }
+  #caption { font-size: 1.25rem; font-weight: 700; min-height: 3.8em; display: grid; place-items: center; }
+  #caption:empty { display: none; }
+  #voice { padding: .6rem; margin-bottom: .75rem; background: #eef5ff; border-radius: .9rem; }
+  #voice summary { cursor: pointer; color: #204888; font-weight: 650; padding: .35rem; }
+  #voice button { margin-top: .45rem; width: 100%; }
+  #voice button:disabled { opacity: .6; cursor: default; }
+  #speechStatus { font-size: .9rem; }
+  #reply { box-sizing: border-box; width: 100%; padding: .65rem; border: 1px solid #7895b6; border-radius: .6rem; }
+  #feedback { font-weight: 650; }
+  #feedback:empty { display: none; }
+  #card:has(#voice[open]) #photo { height: clamp(8rem,23dvh,15rem); }
+  .actions button { flex: 1; font-size: 1.1rem; }
+  #controls { display: grid; grid-template-rows: minmax(6.5rem,auto) auto auto; }
+  #check, #next { margin-top: .65rem; }
+  #next { grid-row: 2; }
+  #hint { grid-row: 3; font-size: .9rem; color: #405977; }
+  #examTools { display: flex; align-items: center; gap: 1rem; margin-bottom: .5rem; }
+  #examTools p { margin: 0; }
+  .reward { margin: 1rem auto; padding: 1rem; text-align: center; border-radius: 1.25rem;
+    background: linear-gradient(130deg,#fff2ca,#fff9ef); border: 1px solid #f1d59a; color: #66370d; }
+  .reward strong { display: block; font-size: 1.3rem; }
+  .stars { font: 2.25rem/1.15 system-ui; letter-spacing: .12em; color: #b66000; }
+  .reward .badge { display: inline-grid; place-items: center; background: white; border-radius: 50%;
+    width: 3.75rem; height: 3.75rem; font-size: 2.2rem; box-shadow: 0 3px 0 #f3da9a; }
+  @media (prefers-reduced-motion: no-preference) {
+    .reward .badge { animation: pop .45s ease-out; }
+    @keyframes pop { from { transform: scale(.6) rotate(-15deg); } 70% { transform: scale(1.1); } }
+  }
+  #summary button { margin-top: .75rem; width: 100%; }
+  .study .cell, .answer-form .cell { background: white; }
   #timer { font-variant-numeric: tabular-nums; font-weight: bold; }
   .sheet { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .25rem; }
   .cell { min-width: 0; border: 1px solid #888; padding: .25rem; overflow-wrap: anywhere; }
@@ -21,13 +70,80 @@
   .solution img { display: block; max-height: 7rem; }
 </style>
 <main>
-  <h1>Соответствия</h1>
-  <p id="status" aria-live="polite">Запомните 30 ячеек за минуту. Затем будет 8 минут на ответы.</p>
-  <p id="timer" aria-label="Оставшееся время"></p>
-  <button id="start">Начать</button>
+  <header><h1>Соответствия</h1><button id="home" class="secondary" hidden>В меню</button></header>
+  <section id="menu">
+    <h2>Выбери режим</h2>
+    <div class="modes">
+      <article>
+        <svg viewBox="0 0 72 72" aria-hidden="true">
+          <rect x="10" y="8" width="42" height="52" rx="7" fill="#9ce4ce" transform="rotate(-12 31 34)"/>
+          <rect x="21" y="12" width="43" height="54" rx="7" fill="#087563"/>
+          <circle cx="51" cy="26" r="5" fill="#ffdf91"/>
+          <path d="M26 53 39 32 48 45 53 39 60 53Z" fill="white"/>
+        </svg>
+        <p>Вспоминай подписи по одной картинке. Повтори то, что пока трудно запомнить.</p>
+        <button id="learn">Запоминание карточек</button>
+      </article>
+      <article>
+        <svg viewBox="0 0 72 72" aria-hidden="true" fill="none" stroke="#2856b2" stroke-width="5" stroke-linecap="round">
+          <circle cx="36" cy="40" r="25" fill="#e4edff"/>
+          <path d="M29 6h14M36 6v8M55 21l5-5M36 25v15l10 6"/>
+        </svg>
+        <p>Запомни 30 ячеек за минуту. Потом у тебя будет 8 минут на ответы.</p>
+        <button id="exam">Как на олимпиаде</button>
+      </article>
+    </div>
+  </section>
+  <section id="cards" hidden>
+    <div id="card">
+      <p id="position" tabindex="-1"></p>
+      <progress aria-label="Карточки в этом круге"></progress>
+      <img id="photo" alt="Картинка для запоминания">
+      <details id="voice">
+        <summary>🎙 Ответить голосом или текстом</summary>
+        <p id="speechStatus" role="status"></p>
+        <button id="download" hidden>Скачать русский язык</button>
+        <button id="dictate" hidden>Диктовать</button>
+        <form id="replyForm">
+          <p><label for="reply">Твой ответ</label></p>
+          <input id="reply" placeholder="Скажи или напиши ответ" autocomplete="off" spellcheck="false">
+          <button id="compare" disabled>Проверить</button>
+        </form>
+      </details>
+      <p id="feedback" role="status"></p>
+      <p id="caption" aria-live="polite"></p>
+      <div id="controls">
+        <div id="choices">
+          <div class="actions">
+            <button id="known">Знаю</button>
+            <button id="unknown">Не знаю</button>
+          </div>
+          <button id="check" class="secondary">Проверить себя</button>
+        </div>
+        <button id="next" aria-describedby="hint">Далее</button>
+        <p id="hint"></p>
+      </div>
+    </div>
+    <div id="summary" hidden>
+      <h2 tabindex="-1"></h2>
+      <div id="cardReward"></div>
+      <p></p>
+      <button id="retry">Повторить незнакомые</button>
+      <button id="again" class="secondary">Пройти все карточки ещё раз</button>
+    </div>
+  </section>
+  <section id="olympiad" hidden>
+  <p id="status" aria-live="polite"></p>
+  <div id="examTools">
+    <p id="timer" aria-label="Оставшееся время"></p>
+    <button id="toAnswers" aria-describedby="status">Далее</button>
+  </div>
+  <div id="examReward"></div>
+  <button id="start" hidden>Новая попытка</button>
   <div id="board"></div>
-  <p><button id="finish" hidden>Готово</button></p>
+  <p><button id="finish" aria-describedby="status" hidden>Далее</button></p>
   <p><button id="solutions" aria-controls="board" aria-expanded="false" hidden>Посмотреть правильные ответы</button></p>
+  </section>
 </main>
 <script>
 const data = __TRAINER_DATA__;
@@ -36,6 +152,7 @@ const statusText = document.querySelector("#status");
 const timer = document.querySelector("#timer");
 const start = document.querySelector("#start");
 const finishButton = document.querySelector("#finish");
+const toAnswers = document.querySelector("#toAnswers");
 const solutionsButton = document.querySelector("#solutions");
 
 const options = [
@@ -44,8 +161,7 @@ const options = [
 ];
 const sortedOptions = [...new Set(options)].sort((a, b) => a.localeCompare(b, "ru"));
 
-function shuffledLabels() {
-  const labels = [1, 2, 3, 4, 5];
+function shuffle(labels) {
   for (let i = labels.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [labels[i], labels[j]] = [labels[j], labels[i]];
@@ -54,13 +170,258 @@ function shuffledLabels() {
 }
 
 function createSheet() {
-  const rows = shuffledLabels();
-  const columns = shuffledLabels();
+  const rows = shuffle([1, 2, 3, 4, 5]);
+  const columns = shuffle([1, 2, 3, 4, 5]);
   return data.grid.flatMap((line, row) => line.map((key, column) => {
     if (key === "--") return data.special[`${row + 1}${column + 1}`];
     return data.images[`${rows[key[0] - 1]}${columns[key[1] - 1]}`];
   }));
 }
+
+const menu = document.querySelector("#menu");
+const home = document.querySelector("#home");
+const cards = document.querySelector("#cards");
+const olympiad = document.querySelector("#olympiad");
+const card = document.querySelector("#card");
+const summary = document.querySelector("#summary");
+const caption = document.querySelector("#caption");
+const check = document.querySelector("#check");
+const choices = document.querySelector("#choices");
+const next = document.querySelector("#next");
+const hint = document.querySelector("#hint");
+const retry = document.querySelector("#retry");
+let stopTimer;
+
+const voice = document.querySelector("#voice");
+const speechStatus = document.querySelector("#speechStatus");
+const dictate = document.querySelector("#dictate");
+const download = document.querySelector("#download");
+const reply = document.querySelector("#reply");
+const compare = document.querySelector("#compare");
+const feedback = document.querySelector("#feedback");
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+const localRussian = { langs: ["ru-RU"], processLocally: true };
+let listening = null;
+let speechRequest = 0;
+
+function words(text) {
+  return text.toLowerCase().replaceAll("ё", "е").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+function updateReply() {
+  reply.readOnly = !!listening;
+  compare.disabled = !!listening || !words(reply.value);
+  dictate.textContent = listening ? "Остановить" : reply.value ? "Продиктовать ещё раз" : "Диктовать";
+}
+reply.oninput = updateReply;
+
+function cancelSpeech() {
+  speechRequest++;
+  const previous = listening;
+  listening = null;
+  previous?.abort();
+  dictate.hidden = download.hidden = true;
+  updateReply();
+}
+
+function resetReply() {
+  reply.value = "";
+  feedback.textContent = "";
+  voice.open = false;
+  cancelSpeech();
+}
+
+const textOnly = "Распознавание на устройстве недоступно. Напиши ответ или выбери «Знаю» / «Не знаю».";
+
+async function prepareSpeech(install = false) {
+  const request = ++speechRequest;
+  download.hidden = dictate.hidden = true;
+  speechStatus.textContent = textOnly;
+  // Обычное распознавание браузера может отправлять речь на сервер.
+  if (!window.isSecureContext || !Recognition?.available || !("processLocally" in Recognition.prototype)) return;
+  try {
+    if (install) {
+      speechStatus.textContent = "Загружаем русский язык…";
+      if (!await Recognition.install(localRussian)) throw new Error("install");
+    }
+    const state = await Recognition.available(localRussian);
+    if (request !== speechRequest || !voice.open) return;
+    if (state === "available") {
+      dictate.hidden = false;
+      speechStatus.textContent = "Голос распознаётся только на устройстве. Нажми кнопку и назови картинку.";
+    } else if (state === "downloadable" && Recognition.install) {
+      speechStatus.textContent = "Для диктовки нужно один раз скачать языковой пакет через интернет. Голос останется на устройстве.";
+      download.hidden = false;
+    } else if (state === "downloading") {
+      speechStatus.textContent = "Язык загружается. Открой этот раздел снова после загрузки.";
+    }
+  } catch {
+    if (request === speechRequest) speechStatus.textContent = textOnly;
+  }
+}
+
+voice.ontoggle = () => {
+  if (voice.open) prepareSpeech();
+  else cancelSpeech();
+};
+download.onclick = () => prepareSpeech(true);
+window.addEventListener("pagehide", cancelSpeech);
+
+dictate.onclick = () => {
+  if (listening) {
+    listening.stop();
+    return;
+  }
+  try {
+    const session = new Recognition();
+    session.lang = "ru-RU";
+    session.processLocally = true;
+    if (session.processLocally !== true) throw new Error("local");
+    listening = session;
+    updateReply();
+    speechStatus.textContent = "Слушаю… Назови картинку.";
+    function finishSpeech(message) {
+      listening = null;
+      speechStatus.textContent = message;
+      updateReply();
+    }
+    session.onresult = event => {
+      if (session !== listening) return;
+      reply.value = event.results[0][0].transcript.trim();
+      finishSpeech("Проверь текст. Его можно исправить или продиктовать заново.");
+    };
+    session.onerror = event => {
+      if (session !== listening) return;
+      finishSpeech(event.error === "not-allowed" || event.error === "service-not-allowed"
+        ? "Нет доступа к микрофону. Разреши его в браузере или напиши ответ."
+        : "Не удалось распознать речь. Попробуй ещё раз или напиши ответ.");
+    };
+    session.onend = () => {
+      if (session === listening) finishSpeech("Не расслышал. Попробуй ещё раз или напиши ответ.");
+    };
+    session.start();
+  } catch {
+    cancelSpeech();
+    speechStatus.textContent = textOnly;
+    dictate.hidden = true;
+  }
+};
+
+function showReward(container, points, maximum) {
+  const count = points === maximum ? 3 : points * 2 >= maximum ? 2 : 1;
+  const [icon, name, message] = [
+    ["🧭", "Исследователь", "Финиш! Первая звезда твоя."],
+    ["🚀", "Знаток", "Отличная работа! Уже две звезды!"],
+    ["🏆", "Мастер памяти", "Всё получилось! Три звезды из трёх!"],
+  ][count - 1];
+  const reward = document.createElement("div");
+  reward.className = "reward";
+  reward.setAttribute("role", "status");
+  reward.innerHTML = `<span class="badge" aria-hidden="true">${icon}</span>
+    <div class="stars" role="img" aria-label="Звёзд: ${count} из 3">${"★".repeat(count)}${"☆".repeat(3-count)}</div>
+    <strong>${name}</strong>${message}`;
+  container.replaceChildren(reward);
+}
+
+function showMode(mode) {
+  for (const section of [menu, cards, olympiad]) section.hidden = section !== mode;
+  home.hidden = mode === menu;
+}
+
+home.onclick = () => {
+  resetReply();
+  stopTimer?.();
+  board.replaceChildren();
+  finishButton.hidden = true;
+  finishButton.onclick = null;
+  toAnswers.onclick = null;
+  solutionsButton.onclick = null;
+  showMode(menu);
+  document.querySelector("#learn").focus();
+};
+
+function study(deck) {
+  showMode(cards);
+  shuffle(deck);
+  const missed = [];
+  let skipped = 0;
+  let index = 0;
+  const progress = card.querySelector("progress");
+  const position = document.querySelector("#position");
+  progress.max = deck.length;
+  card.hidden = false;
+  summary.hidden = true;
+
+  function showCard() {
+    resetReply();
+    voice.hidden = false;
+    progress.value = index + 1;
+    position.textContent = `Карточка ${index + 1} из ${deck.length}`;
+    document.querySelector("#photo").src = deck[index].image;
+    caption.textContent = "";
+    choices.hidden = check.hidden = false;
+    hint.textContent = "«Далее» откроет подпись.";
+    position.focus();
+  }
+
+  function reveal() {
+    cancelSpeech();
+    voice.open = false;
+    voice.hidden = true;
+    caption.textContent = deck[index].answer;
+    check.hidden = true;
+    hint.textContent = "Без оценки карточка попадёт в повтор.";
+  }
+
+  function mark(known) {
+    if (!known) missed.push(deck[index]);
+    reveal();
+    choices.hidden = true;
+    hint.textContent = known ? "Отмечено: знаю" : "Повторим эту карточку ещё раз.";
+    next.focus();
+  }
+
+  function peek() {
+    reveal();
+    document.querySelector("#known").focus();
+  }
+  check.onclick = peek;
+  document.querySelector("#replyForm").onsubmit = event => {
+    event.preventDefault();
+    if (compare.disabled || check.hidden) return;
+    const correct = words(reply.value) === words(deck[index].answer);
+    feedback.textContent = correct ? "Верно!" : `Ответ «${reply.value.trim()}» не совпадает с подписью.`;
+    peek();
+    hint.textContent = "Уже запомнил? Нажми «Знаю». Хочешь повторить? Нажми «Не знаю».";
+  };
+  document.querySelector("#known").onclick = () => mark(true);
+  document.querySelector("#unknown").onclick = () => mark(false);
+  next.onclick = () => {
+    if (!check.hidden) return peek();
+    if (!choices.hidden) {
+      missed.push(deck[index]);
+      skipped++;
+    }
+    index++;
+    if (index < deck.length) return showCard();
+    resetReply();
+    card.hidden = true;
+    summary.hidden = false;
+    const title = summary.querySelector("h2");
+    title.textContent = missed.length ? "Круг завершён!" : "Все карточки знакомы!";
+    const known = deck.length - missed.length;
+    summary.querySelector("p").textContent =
+      `Знаю: ${known} из ${deck.length}. Не знаю: ${missed.length - skipped}. Пропущено: ${skipped}.`;
+    showReward(document.querySelector("#cardReward"), known, deck.length);
+    retry.hidden = !missed.length;
+    retry.onclick = () => study(missed);
+    title.focus();
+  };
+  showCard();
+}
+
+document.querySelector("#learn").onclick = document.querySelector("#again").onclick =
+  () => study(Object.values(data.images));
 
 function renderSheet(sheet, stage, renderCell) {
   board.className = `sheet ${stage}`;
@@ -102,6 +463,7 @@ function showResults(sheet, inputs) {
   const partial = scores.filter(points => points === 1).length;
   statusText.textContent = `Результат: ${total} из 60. Точных ответов: ${exact}. Частичных: ${partial}.`;
   timer.textContent = "";
+  showReward(document.querySelector("#examReward"), total, sheet.length * 2);
   renderSheet(sheet, "results", (element, cell, index) => {
     const result = ["incorrect", "partial", "correct"][scores[index]];
     element.classList.add(`result-${result}`);
@@ -143,7 +505,10 @@ function showResults(sheet, inputs) {
 }
 
 function showAnswerForm(sheet) {
-  statusText.textContent = "Введите ответы или выберите их из общего списка.";
+  stopTimer();
+  toAnswers.hidden = true;
+  toAnswers.onclick = null;
+  statusText.textContent = "Введите ответы или выберите их из списка. «Далее» завершит попытку.";
   const inputs = [];
   const lists = [];
   renderSheet(sheet, "answer-form", (element, cell, index) => {
@@ -182,20 +547,22 @@ function showAnswerForm(sheet) {
     finishButton.onclick = null;
     showResults(sheet, inputs);
   }
-  const stopTimer = countdown(480, finish);
+  stopTimer = countdown(480, finish);
   finishButton.onclick = finish;
   finishButton.hidden = false;
   inputs[0].focus();
 }
 
-start.addEventListener("click", () => {
+document.querySelector("#exam").onclick = start.onclick = () => {
+  showMode(olympiad);
+  document.querySelector("#examReward").replaceChildren();
   const sheet = createSheet();
   start.hidden = true;
   solutionsButton.hidden = true;
   solutionsButton.onclick = null;
   solutionsButton.setAttribute("aria-expanded", "false");
   solutionsButton.textContent = "Посмотреть правильные ответы";
-  statusText.textContent = "Запомните содержимое и расположение ячеек.";
+  statusText.textContent = "Запомните расположение ячеек. «Далее» откроет бланк ответов.";
   renderSheet(sheet, "study", (element, cell) => {
     if (cell.image) {
       const image = document.createElement("img");
@@ -206,7 +573,9 @@ start.addEventListener("click", () => {
       element.textContent = cell.prompt;
     }
   });
-  countdown(60, () => showAnswerForm(sheet));
-});
+  toAnswers.hidden = false;
+  toAnswers.onclick = () => showAnswerForm(sheet);
+  stopTimer = countdown(60, toAnswers.onclick);
+};
 </script>
 </html>

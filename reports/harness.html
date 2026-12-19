@@ -87,7 +87,7 @@ footer{margin:24px 0;border-top:1px solid #bed2cd;padding-top:14px}
         <thead><tr><th scope="col">Компонент и путь</th><th scope="col">Назначение и права</th></tr></thead>
         <tbody>
           <!-- Повторить tr для каждой строки -->
-          <tr><td>AGENTS.md · инструкции</td><td>Описывает структуру проекта, запрещает вручную править сырые данные и коммитить токены. Сам файл не выдаёт разрешений.</td></tr>
+          <tr><td>AGENTS.md · инструкции</td><td>Задаёт источники данных и правила сборки обоих режимов. Запрещает вручную править исходные данные и коммитить токены.</td></tr>
 <tr><td>plan-reviewer · субагент · .opencode/agents/plan-reviewer.md</td><td>Проверяет план и официальный источник. Правки разрешены только в PLAN_REVIEW.md. curl разрешён, остальные команды оболочки требуют подтверждения.</td></tr>
 <tr><td>html-report · скилл · .opencode/skills/html-report/</td><td>Описывает сборку и проверку автономного HTML по шаблону. Отдельных разрешений не задаёт.</td></tr>
         </tbody>
@@ -98,7 +98,7 @@ footer{margin:24px 0;border-top:1px solid #bed2cd;padding-top:14px}
   <section>
     <h2>Как считали</h2>
     <p>Источник: AGENTS.md, .opencode/agents/, .opencode/skills/</p>
-    <p>Учтены только настройки из репозитория. Для проверки HTML в браузере использовался Playwright. Для сборки он не нужен. Модель OpenCode в проекте не закреплена.</p>
+    <p>Учтены только настройки из репозитория. Тест tests/trainer_browser.py проверяет повтор карточек, досрочные переходы, таймеры и награды обоих режимов в Chrome через Playwright. Для диктовки тест имитирует ответы браузера без записи голоса. Для сборки Playwright не нужен. Модель OpenCode в проекте не закреплена.</p>
     <code>python3 scripts/fetch.py &amp;&amp; python3 scripts/analyze.py &amp;&amp; python3 scripts/build.py &amp;&amp; python3 scripts/build_report.py</code>
   </section>
   <section><h2>Ограничения</h2><p>В репозитории нет opencode.json, проектных MCP или пользовательских команд. Для сборки по README нужны Python 3.11 и PyMuPDF 1.26.5. Глобальные настройки рабочей сессии не экспортируются.</p></section>
