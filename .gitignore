@@ -25,4 +25,3 @@ env/
 !/data/processed/layouts.csv
 !/data/processed/summary.csv
 /data/processed/images/
-/programms/correspondence.html
