@@ -20,6 +20,7 @@ env/
 
 # Локальные материалы олимпиады и результаты обработки
 /data/raw/*.docx
+/data/raw/study_*.pdf
 /data/processed/*.csv
 !/data/processed/layouts.csv
 !/data/processed/summary.csv

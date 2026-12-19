@@ -3,6 +3,8 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import pymupdf
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import analyze
 import fetch
@@ -53,3 +55,16 @@ class StudyPDF(unittest.TestCase):
             name = f"images/{row}_{col}.png"
             self.assertEqual(pairs[i], (row, col, caption, name))
             self.assertTrue(images[name].startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_overhanging_edges(self):
+        stamp = analyze.latest(fetch.RAW)
+        _, images = analyze.read_study(fetch.RAW / f"study_{stamp}.pdf")
+        arms = pymupdf.Pixmap(images["images/5_3.png"])
+        monument = pymupdf.Pixmap(images["images/2_4.png"])
+        # На листе ширина рисунков 92,3 и 87,25 пункта; при 216 dpi — 3 px/пункт.
+        self.assertAlmostEqual(arms.width, 277, delta=1)
+        self.assertAlmostEqual(monument.width, 262, delta=1)
+        # Вертикальная линия таблицы пересекает однотонный фон герба.
+        for x in range(21, 26):
+            self.assertEqual(arms.pixel(x, 50), arms.pixel(18, 50))
+            self.assertEqual(arms.pixel(x, arms.height - 6), (255, 255, 255))

@@ -130,14 +130,20 @@ def read_study(path: Path) -> tuple[list, dict]:
         table = tables[0]
         text = table.extract()
         boxes = [pymupdf.Rect(image["bbox"]) for image in page.get_image_info()]
+        # Сетка проходит поверх герба. Удаляем векторные линии и текст только в памяти.
+        page.add_redact_annot(page.rect, fill=False)
+        page.apply_redactions(images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                              graphics=pymupdf.PDF_REDACT_LINE_ART_REMOVE_IF_COVERED,
+                              text=pymupdf.PDF_REDACT_TEXT_REMOVE)
         for row in range(1, 6):
             for col, cell in enumerate(table.rows[2 * row - 2].cells, 1):
                 caption = " ".join((text[2 * row - 1][col - 1] or "").split())
                 if not cell or not caption:
                     raise ValueError(f"Нет ячейки или подписи в позиции {row}, {col}")
-                # Убираем рамку: некоторые рисунки заходят в соседний столбец.
-                inside = pymupdf.Rect(cell) + (1, 1, -1, -1)
-                clips = [box & inside for box in boxes if (box.tl + box.br) / 2 in inside]
+                # Центр определяет столбец, но рисунок может быть шире ячейки.
+                inside = pymupdf.Rect(cell)
+                band = pymupdf.Rect(page.rect.x0, inside.y0 + 1, page.rect.x1, inside.y1 - 1)
+                clips = [box & band for box in boxes if (box.tl + box.br) / 2 in inside]
                 clip = max(clips, key=lambda rect: rect.width * rect.height, default=None)
                 if not clip or clip.is_empty:
                     raise ValueError(f"Нет изображения в позиции {row}, {col}")
