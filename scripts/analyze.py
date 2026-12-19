@@ -7,6 +7,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
 
+import pymupdf
+
 from fetch import RAW, ROOT
 
 PROCESSED = ROOT / "data/processed"
@@ -104,33 +106,52 @@ def check_layouts(pairs):
     return results
 
 
-def main():
+def latest(raw: Path) -> str:
     complete = sorted(
         path.stem.removeprefix("study_")
-        for path in RAW.glob("study_????-??-??.docx")
-        if (RAW / f"sample_{path.stem.removeprefix('study_')}.docx").is_file()
+        for path in raw.glob("study_????-??-??.pdf")
+        if path.is_file() and (raw / f"sample_{path.stem.removeprefix('study_')}.docx").is_file()
     )
     if not complete:
-        raise SystemExit("Нет полной пары DOCX. Сначала запустите scripts/fetch.py.")
-    stamp = complete[-1]
+        raise SystemExit("Нет пары PDF и DOCX. Сначала запустите scripts/fetch.py.")
+    return complete[-1]
+
+
+def read_study(path: Path) -> tuple[list, dict]:
     pairs = []
     images = {}
-    with ZipFile(RAW / f"study_{stamp}.docx") as document:
-        rows = read_table(document)
-        if len(rows) != 11:
-            raise ValueError("Ожидались 5 пар строк и строка особых типов")
-        targets = set()
-        for row in range(5):
-            for col, ((_, target), (caption, _)) in enumerate(
-                zip(rows[2 * row], rows[2 * row + 1]), 1
-            ):
-                if not caption or not target or target in targets:
-                    raise ValueError(f"Нет уникальной пары в позиции {row + 1}, {col}")
-                targets.add(target)
-                filename = f"images/{row + 1}_{col}{Path(target).suffix.lower()}"
-                pairs.append((row + 1, col, caption, filename))
-                images[filename] = document.read(target)
+    with pymupdf.open(path) as document:
+        if not document.is_pdf or document.page_count != 1:
+            raise ValueError("Ожидался одностраничный учебный PDF")
+        page = document[0]
+        tables = [t for t in page.find_tables().tables if (t.row_count, t.col_count) == (11, 5)]
+        if len(tables) != 1:
+            raise ValueError("Ожидалась одна учебная таблица 11 × 5")
+        table = tables[0]
+        text = table.extract()
+        boxes = [pymupdf.Rect(image["bbox"]) for image in page.get_image_info()]
+        for row in range(1, 6):
+            for col, cell in enumerate(table.rows[2 * row - 2].cells, 1):
+                caption = " ".join((text[2 * row - 1][col - 1] or "").split())
+                if not cell or not caption:
+                    raise ValueError(f"Нет ячейки или подписи в позиции {row}, {col}")
+                # Убираем рамку: некоторые рисунки заходят в соседний столбец.
+                inside = pymupdf.Rect(cell) + (1, 1, -1, -1)
+                clips = [box & inside for box in boxes if (box.tl + box.br) / 2 in inside]
+                clip = max(clips, key=lambda rect: rect.width * rect.height, default=None)
+                if not clip or clip.is_empty:
+                    raise ValueError(f"Нет изображения в позиции {row}, {col}")
+                filename = f"images/{row}_{col}.png"
+                pairs.append((row, col, caption, filename))
+                images[filename] = page.get_pixmap(clip=clip, dpi=216).tobytes("png")
+    if len(set(images.values())) != 25:
+        raise ValueError("Ожидались 25 разных изображений")
+    return pairs, images
 
+
+def main():
+    stamp = latest(RAW)
+    pairs, images = read_study(RAW / f"study_{stamp}.pdf")
     with ZipFile(RAW / f"sample_{stamp}.docx") as document:
         sample = read_table(document)
     special_positions = {(row, col) for row, col, *_ in SPECIAL}
