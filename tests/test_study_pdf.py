@@ -1,3 +1,4 @@
+import hashlib
 import sys
 import unittest
 from contextlib import contextmanager
@@ -14,6 +15,18 @@ import fetch
 
 
 class StudyPDF(unittest.TestCase):
+    def test_checksums_match_selected_sources(self):
+        stamp = analyze.latest(fetch.RAW)
+        with TemporaryDirectory() as tmp, patch.object(analyze, "PROCESSED", Path(tmp)):
+            analyze.main()
+            manifest = Path(tmp) / "sources.sha256"
+            self.assertTrue(manifest.is_file())
+            expected = []
+            for name in (f"study_{stamp}.pdf", f"sample_{stamp}.docx"):
+                digest = hashlib.sha256((fetch.RAW / name).read_bytes()).hexdigest()
+                expected.append(f"{digest}  data/raw/{name}")
+            self.assertEqual(manifest.read_text().splitlines(), expected)
+
     def test_interrupted_download(self):
         stamp = fetch.date.today().isoformat()
         sample = (fetch.RAW / f"sample_{analyze.latest(fetch.RAW)}.docx").read_bytes()

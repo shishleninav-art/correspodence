@@ -1,6 +1,7 @@
 """Извлечь учебные материалы и проверить числовые критерии плана."""
 
 import csv
+import hashlib
 import posixpath
 import random
 import xml.etree.ElementTree as ET
@@ -157,8 +158,10 @@ def read_study(path: Path) -> tuple[list, dict]:
 
 def main():
     stamp = latest(RAW)
-    pairs, images = read_study(RAW / f"study_{stamp}.pdf")
-    with ZipFile(RAW / f"sample_{stamp}.docx") as document:
+    study = RAW / f"study_{stamp}.pdf"
+    sample_file = RAW / f"sample_{stamp}.docx"
+    pairs, images = read_study(study)
+    with ZipFile(sample_file) as document:
         sample = read_table(document)
     special_positions = {(row, col) for row, col, *_ in SPECIAL}
     textual_positions = {
@@ -193,6 +196,11 @@ def main():
     write_csv("layouts.csv", ("attempt", "cells", "unique_images", "special_cells",
                               "repeated_source_rows", "adjacent_source_columns"), layouts)
     write_csv("summary.csv", ("metric", "value"), metrics)
+    with (PROCESSED / "sources.sha256").open("w", encoding="utf-8") as manifest:
+        for path in (study, sample_file):
+            with path.open("rb") as source:
+                digest = hashlib.file_digest(source, "sha256").hexdigest()
+            manifest.write(f"{digest}  data/raw/{path.name}\n")
     print(f"Выгрузка: {stamp}")
     for metric, value in metrics:
         print(f"{metric}: {value}")

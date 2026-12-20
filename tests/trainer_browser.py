@@ -11,6 +11,7 @@ with sync_playwright() as playwright:
     page.clock.install()
     page.goto((Path(__file__).resolve().parents[1] / "programms/correspondence.html").as_uri())
     page.set_default_timeout(2500)
+    assert page.locator('a[href="https://oviofinal.pravolimp.ru/articles/6b15691715b24a6041345d9e"]').is_visible()
 
     def button(name):
         return page.get_by_role("button", name=name, exact=True)

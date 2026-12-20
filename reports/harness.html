@@ -70,7 +70,7 @@ footer{margin:24px 0;border-top:1px solid #bed2cd;padding-top:14px}
       <b>1</b>
     </div>
 <div class="bar">
-      <span>Скиллы</span>
+      <span>Проектные скиллы</span>
       <div class="track" aria-hidden="true"><div style="width:100.0%"></div></div>
       <b>1</b>
     </div>
@@ -90,6 +90,10 @@ footer{margin:24px 0;border-top:1px solid #bed2cd;padding-top:14px}
           <tr><td>AGENTS.md · инструкции</td><td>Задаёт источники данных и правила сборки обоих режимов. Запрещает вручную править исходные данные и коммитить токены.</td></tr>
 <tr><td>plan-reviewer · субагент · .opencode/agents/plan-reviewer.md</td><td>Проверяет план и официальный источник. Правки разрешены только в PLAN_REVIEW.md. curl разрешён, остальные команды оболочки требуют подтверждения.</td></tr>
 <tr><td>html-report · скилл · .opencode/skills/html-report/</td><td>Описывает сборку и проверку автономного HTML по шаблону. Отдельных разрешений не задаёт.</td></tr>
+<tr><td>opencode.json · права OpenCode</td><td>Запрещает прямые правки data/raw/* инструментами редактирования и запрашивает подтверждение git push. Скрипт загрузки может записывать файлы через оболочку.</td></tr>
+<tr><td>Superpowers · глобальный скилл brainstorming</td><td>Зафиксировал выбор учебного PDF и требования к кадрированию: docs/superpowers/specs/2026-12-19-study-pdf-design.md.</td></tr>
+<tr><td>Superpowers · глобальный скилл writing-plans</td><td>Разбил переход на PDF на шаги с проверками: docs/superpowers/plans/2026-12-19-study-pdf.md. План правок по отзыву находится в разделе 5 PLAN.md.</td></tr>
+<tr><td>План и проверки</td><td>В первом коммите с данными план и ревью записаны вместе. Теперь перед сбором данных PLAN.md и вердикт в PLAN_REVIEW.md сохраняются отдельными коммитами. Результаты запусков собраны в TESTING.md.</td></tr>
         </tbody>
       </table>
     </div>
@@ -97,11 +101,11 @@ footer{margin:24px 0;border-top:1px solid #bed2cd;padding-top:14px}
   <aside><h2>Что делать дальше</h2><p>При изменении состава проектных настроек обновите описание в scripts/build_report.py и пересоберите отчёт.</p></aside>
   <section>
     <h2>Как считали</h2>
-    <p>Источник: AGENTS.md, .opencode/agents/, .opencode/skills/</p>
-    <p>Учтены только настройки из репозитория. Тест tests/trainer_browser.py проверяет повтор карточек, досрочные переходы, таймеры и награды обоих режимов в Chrome через Playwright. Для диктовки тест имитирует ответы браузера без записи голоса. Для сборки Playwright не нужен. Модель OpenCode в проекте не закреплена.</p>
+    <p>Источник: AGENTS.md, opencode.json, .opencode/agents/, .opencode/skills/, docs/superpowers/</p>
+    <p>В числах учтены только компоненты репозитория. В таблице отдельно описаны глобальные скиллы, результаты которых сохранены в проекте. Тест tests/trainer_browser.py проверяет повтор карточек, досрочные переходы, таймеры и награды обоих режимов в Chrome через Playwright. Для диктовки тест имитирует ответы браузера без записи голоса. Для сборки Playwright не нужен. Модель OpenCode в проекте не закреплена.</p>
     <code>python3 scripts/fetch.py &amp;&amp; python3 scripts/analyze.py &amp;&amp; python3 scripts/build.py &amp;&amp; python3 scripts/build_report.py</code>
   </section>
-  <section><h2>Ограничения</h2><p>В репозитории нет opencode.json, проектных MCP или пользовательских команд. Для сборки по README нужны Python 3.11 и PyMuPDF 1.26.5. Глобальные настройки рабочей сессии не экспортируются.</p></section>
+  <section><h2>Ограничения</h2><p>В репозитории нет проектных MCP или пользовательских команд. Для сборки по README нужны Python 3.11 и PyMuPDF 1.26.5. Глобальные настройки рабочей сессии не экспортируются.</p></section>
   <footer>CLI-project · Подготовка к олимпиаде «Наше наследие» · 2026-12-19</footer>
 </main>
 </body>

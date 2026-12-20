@@ -59,8 +59,17 @@ python3 scripts/fetch.py && python3 scripts/analyze.py && python3 scripts/build.
 
 Последняя команда собирает [отчёт по теме](reports/report.html) и
 [отчёт о настройках OpenCode](reports/harness.html) из таблиц и проектных
-настроек. Исходные PDF и DOCX, извлечённые изображения и собранный тренажёр
-хранятся локально.
+настроек. PDF, DOCX и отдельные PNG хранятся локально. В репозитории опубликован
+[готовый тренажёр](programms/correspondence.html) со встроенными изображениями.
+Источник указан в меню. Условия дальнейшего распространения материалов у организатора пока не подтверждены.
+
+`scripts/analyze.py` записывает дату выгрузки в именах файлов и SHA-256 обоих исходников
+в [sources.sha256](data/processed/sources.sha256). Для проверки именно опубликованной версии
+выполните `shasum -a 256 -c data/processed/sources.sha256` из корня **до повторного анализа**,
+если у вас есть файлы за указанную дату. Ожидаются две строки `OK`. При другой дате
+сравните суммы из `shasum -a 256 data/raw/study_*.pdf data/raw/sample_*.docx` с опубликованными.
+
+[Ревью плана](PLAN_REVIEW.md) содержит вердикты, [журнал проверок](TESTING.md) — результаты прогонов.
 
 Для дополнительной проверки собранного HTML в Google Chrome выполните
 `uv run --no-project --with playwright python tests/trainer_browser.py`.
