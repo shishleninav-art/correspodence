@@ -14,7 +14,15 @@
   button:hover { filter: brightness(.93); }
   :focus-visible { outline: 3px solid #b24c00; outline-offset: 3px; }
   .secondary { background: #e4edff; color: #204888; }
-  #menu { max-width: 48rem; margin: 9vh auto 0; text-align: center; }
+  #menu, #history { max-width: 48rem; margin: 1.5rem auto; text-align: center; }
+  #player { width: min(80%, 18rem); padding: .7rem; border: 1px solid #7895b6; border-radius: .6rem; }
+  .modes button:disabled { opacity: .55; cursor: default; }
+  #history { overflow-wrap: anywhere; }
+  #history ol { list-style: none; padding: 0; max-height: 20rem; overflow: auto; }
+  #history li { margin: .4rem 0; padding: .8rem; text-align: left; background: white; border-radius: .8rem; }
+  #history li.best { background: #fff2bd; box-shadow: inset 4px 0 #dd9500; font-weight: 650; }
+  #history progress { display: block; margin-top: .5rem; }
+  #feedback { overflow-wrap: anywhere; border-radius: .5rem; padding: .5rem; }
   .modes { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(18rem,100%),1fr)); gap: 1rem; margin-top: 2rem; }
   .modes article, #cards { padding: clamp(1rem,3vw,2rem); background: white; border-radius: 1.5rem; box-shadow: 0 8px 32px #14365e0c; }
   .modes article { display: flex; flex-direction: column; align-items: center; }
@@ -72,6 +80,9 @@
 <main>
   <header><h1>Соответствия</h1><button id="home" class="secondary" hidden>В меню</button></header>
   <section id="menu">
+    <h2><label for="player">Имя</label></h2>
+    <input id="player" required maxlength="40" autocomplete="off" placeholder="Введи имя или псевдоним" aria-describedby="privacy">
+    <p id="privacy"><small>Введи то же имя, чтобы увидеть свой прогресс. История доступна в этом браузере всем, кто знает имя.</small></p>
     <h2>Выбери режим</h2>
     <div class="modes">
       <article>
@@ -82,7 +93,7 @@
           <path d="M26 53 39 32 48 45 53 39 60 53Z" fill="white"/>
         </svg>
         <p>Вспоминай подписи по одной картинке. Повтори то, что пока трудно запомнить.</p>
-        <button id="learn">Запоминание карточек</button>
+        <button id="learn" disabled>Запоминание карточек</button>
       </article>
       <article>
         <svg viewBox="0 0 72 72" aria-hidden="true" fill="none" stroke="#2856b2" stroke-width="5" stroke-linecap="round">
@@ -90,7 +101,7 @@
           <path d="M29 6h14M36 6v8M55 21l5-5M36 25v15l10 6"/>
         </svg>
         <p>Запомни 30 ячеек за минуту. Потом у тебя будет 8 минут на ответы.</p>
-        <button id="exam">Как на олимпиаде</button>
+        <button id="exam" disabled>Как на олимпиаде</button>
       </article>
     </div>
     <p><small>Источник картинок и подписей:
@@ -147,6 +158,11 @@
   <p><button id="finish" aria-describedby="status" hidden>Далее</button></p>
   <p><button id="solutions" aria-controls="board" aria-expanded="false" hidden>Посмотреть правильные ответы</button></p>
   </section>
+  <section id="history" hidden>
+    <h2></h2>
+    <p id="storageWarning" role="status" hidden>Браузер не сохранил историю. Новые результаты доступны до закрытия или перезагрузки страницы.</p>
+    <div id="attempts"></div>
+  </section>
 </main>
 <script>
 const data = __TRAINER_DATA__;
@@ -194,6 +210,83 @@ const next = document.querySelector("#next");
 const hint = document.querySelector("#hint");
 const retry = document.querySelector("#retry");
 let stopTimer;
+
+const player = document.querySelector("#player");
+const stats = document.querySelector("#history");
+const attempts = document.querySelector("#attempts");
+const warning = document.querySelector("#storageWarning");
+const sessionResults = new Map();
+let profile;
+
+function readResults() {
+  if (sessionResults.has(profile)) return sessionResults.get(profile);
+  try {
+    const rows = JSON.parse(localStorage.getItem(profile) || "[]");
+    if (Array.isArray(rows) && rows.every(row => row && Number.isFinite(row.date)
+        && Number.isInteger(row.points) && row.points >= 0 && row.points <= row.max
+        && Number.isInteger(row.max) && row.max > 0)) return rows;
+  } catch {
+    // Некоторые браузеры блокируют хранилище для локальных HTML.
+  }
+  sessionResults.set(profile, []);
+  return [];
+}
+
+function showHistory(rows) {
+  stats.hidden = false;
+  stats.querySelector("h2").textContent = `Прогресс: ${player.value.trim()}`;
+  warning.hidden = !sessionResults.has(profile);
+  attempts.textContent = rows.length ? "" : "Пока нет завершённых попыток.";
+  for (const [mode, label] of [["cards", "Карточки · знаю"], ["repeat", "Повторы · знаю"], ["exam", "Олимпиада · баллы"]]) {
+    const group = rows.filter(row => row.mode === mode).reverse();
+    if (!group.length) continue;
+    const heading = document.createElement("h3");
+    heading.textContent = `${label} · попыток: ${group.length}`;
+    const list = document.createElement("ol");
+    const best = group.reduce((a, b) => b.points > a.points ? b : a);
+    group.forEach((row, i) => {
+      const item = document.createElement("li");
+      const date = new Date(row.date).toLocaleString("ru-RU", {dateStyle:"short", timeStyle:"short"});
+      const percent = Math.round(100 * row.points / row.max);
+      item.textContent = `№${group.length - i} · ${date} · ${row.points} из ${row.max} (${percent}%)`;
+      if (mode !== "repeat" && row === best) {
+        item.className = "best";
+        item.append(" · 🏆 Лучшая попытка");
+      }
+      const bar = document.createElement("progress");
+      bar.max = row.max;
+      bar.value = row.points;
+      bar.setAttribute("aria-label", label);
+      item.append(bar);
+      list.append(item);
+    });
+    attempts.append(heading, list);
+  }
+}
+
+player.oninput = () => {
+  const name = player.value.trim().toLowerCase().replace(/\s+/g, " ");
+  document.querySelector("#learn").disabled = document.querySelector("#exam").disabled = !name;
+  if (!name) {
+    stats.hidden = true;
+    return;
+  }
+  profile = `correspondence:v1:${name}`;
+  showHistory(readResults());
+};
+
+function record(mode, points, max) {
+  const rows = readResults();
+  rows.push({mode, points, max, date: Date.now()});
+  if (!sessionResults.has(profile)) {
+    try {
+      localStorage.setItem(profile, JSON.stringify(rows));
+    } catch {
+      sessionResults.set(profile, rows);
+    }
+  }
+  showHistory(rows);
+}
 
 const voice = document.querySelector("#voice");
 const speechStatus = document.querySelector("#speechStatus");
@@ -327,6 +420,7 @@ function showReward(container, points, maximum) {
 }
 
 function showMode(mode) {
+  stats.hidden = mode !== menu;
   for (const section of [menu, cards, olympiad]) section.hidden = section !== mode;
   home.hidden = mode === menu;
 }
@@ -343,7 +437,7 @@ home.onclick = () => {
   document.querySelector("#learn").focus();
 };
 
-function study(deck) {
+function study(deck, repeat = false) {
   showMode(cards);
   shuffle(deck);
   const missed = [];
@@ -363,7 +457,7 @@ function study(deck) {
     document.querySelector("#photo").src = deck[index].image;
     caption.textContent = "";
     choices.hidden = check.hidden = false;
-    hint.textContent = "«Далее» откроет подпись.";
+    hint.textContent = "«Далее» проверит ответ или откроет подпись, если ответ пуст.";
     position.focus();
   }
 
@@ -380,7 +474,7 @@ function study(deck) {
     if (!known) missed.push(deck[index]);
     reveal();
     choices.hidden = true;
-    hint.textContent = known ? "Отмечено: знаю" : "Повторим эту карточку ещё раз.";
+    hint.textContent = known ? "Отмечено: «Знаю»." : "Отмечено: «Не знаю». Повторим эту карточку.";
     next.focus();
   }
 
@@ -388,19 +482,28 @@ function study(deck) {
     reveal();
     document.querySelector("#known").focus();
   }
-  check.onclick = peek;
+  function verify() {
+    if (listening) {
+      speechStatus.textContent = "Сначала закончи диктовку.";
+      return;
+    }
+    const answer = words(reply.value);
+    if (!answer) return peek();
+    const correct = answer === words(deck[index].answer);
+    feedback.className = correct ? "result-correct" : "result-incorrect";
+    feedback.textContent = correct ? "Правильно!" : `Неправильно. Твой ответ: «${reply.value.trim()}».`;
+    mark(correct);
+  }
+  check.onclick = verify;
   document.querySelector("#replyForm").onsubmit = event => {
     event.preventDefault();
     if (compare.disabled || check.hidden) return;
-    const correct = words(reply.value) === words(deck[index].answer);
-    feedback.textContent = correct ? "Верно!" : `Ответ «${reply.value.trim()}» не совпадает с подписью.`;
-    peek();
-    hint.textContent = "Уже запомнил? Нажми «Знаю». Хочешь повторить? Нажми «Не знаю».";
+    verify();
   };
   document.querySelector("#known").onclick = () => mark(true);
   document.querySelector("#unknown").onclick = () => mark(false);
   next.onclick = () => {
-    if (!check.hidden) return peek();
+    if (!check.hidden) return verify();
     if (!choices.hidden) {
       missed.push(deck[index]);
       skipped++;
@@ -413,11 +516,12 @@ function study(deck) {
     const title = summary.querySelector("h2");
     title.textContent = missed.length ? "Круг завершён!" : "Все карточки знакомы!";
     const known = deck.length - missed.length;
+    record(repeat ? "repeat" : "cards", known, deck.length);
     summary.querySelector("p").textContent =
       `Знаю: ${known} из ${deck.length}. Не знаю: ${missed.length - skipped}. Пропущено: ${skipped}.`;
     showReward(document.querySelector("#cardReward"), known, deck.length);
     retry.hidden = !missed.length;
-    retry.onclick = () => study(missed);
+    retry.onclick = () => study(missed, true);
     title.focus();
   };
   showCard();
@@ -462,6 +566,7 @@ function score(cell, answer) {
 function showResults(sheet, inputs) {
   const scores = sheet.map((cell, index) => score(cell, inputs[index].value));
   const total = scores.reduce((sum, points) => sum + points, 0);
+  record("exam", total, sheet.length * 2);
   const exact = scores.filter(points => points === 2).length;
   const partial = scores.filter(points => points === 1).length;
   statusText.textContent = `Результат: ${total} из 60. Точных ответов: ${exact}. Частичных: ${partial}.`;

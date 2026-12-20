@@ -30,6 +30,13 @@ with sync_playwright() as playwright:
         })""")
 
     assert button("Запоминание карточек").is_visible(), "Нет режима карточек"
+    assert button("Запоминание карточек").is_disabled()
+    player = page.get_by_label("Имя", exact=True)
+    player.fill("   ")
+    assert button("Как на олимпиаде").is_disabled()
+    player.fill("Лена")
+    history = page.locator("#history")
+    assert "Пока нет" in history.inner_text()
     button("Запоминание карточек").click()
     seen = set()
     for i in range(25):
@@ -49,28 +56,43 @@ with sync_playwright() as playwright:
             assert button("Знаю").is_visible()
             button("Далее").click()
             continue
-        if i == 0:
-            first = answer
-        if i in (0, 1):
+        if i in (0, 1, 3, 4):
+            correct = i in (1, 4)
+            page.locator("#voice summary").click()
+            page.locator("#reply").fill(answer if correct else "неверная подпись")
+            button("Далее" if i < 2 else "Проверить").click()
+            assert ("Правильно" if correct else "Неправильно") in page.inner_text("#feedback")
+            assert page.inner_text("#caption") == answer
+            assert not button("Знаю").is_visible()
+            if i == 0:
+                first = answer
+            if i == 3:
+                second = answer
+            button("Далее").click()
+            continue
+        if i == 5:
             button("Проверить себя").click()
             assert page.locator("#caption").inner_text() == answer
             assert button("Далее").is_visible()
-        button("Не знаю" if i == 0 else "Знаю").click()
+        button("Знаю").click()
         assert page.locator("#caption").inner_text() == answer
         assert not button("Знаю").is_visible()
         button("Далее").click()
-    assert page.locator("#summary p").inner_text() == "Знаю: 23 из 25. Не знаю: 1. Пропущено: 1."
+    assert page.locator("#summary p").inner_text() == "Знаю: 22 из 25. Не знаю: 2. Пропущено: 1."
+    assert "22 из 25" in history.locator(".best").inner_text()
     reward(2)
     button("Повторить незнакомые").click()
     repeated = set()
-    for _ in range(2):
+    for _ in range(3):
         button("Проверить себя").click()
         repeated.add(page.locator("#caption").inner_text())
         button("Далее").click()
-    assert repeated == {first, skipped}
+    assert repeated == {first, second, skipped}
     reward(1)
     button("Повторить незнакомые").click()
     button("Не знаю").click()
+    button("Далее").click()
+    button("Знаю").click()
     button("Далее").click()
     button("Знаю").click()
     button("Далее").click()
@@ -79,6 +101,9 @@ with sync_playwright() as playwright:
     button("Знаю").click()
     button("Далее").click()
     reward(3)
+    assert "22 из 25" in history.locator(".best").inner_text()
+    assert history.locator("li").count() == 4
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     assert not button("Повторить незнакомые").is_visible()
     button("Пройти все карточки ещё раз").click()
     assert page.locator("#position").inner_text() == "Карточка 1 из 25"
@@ -144,6 +169,12 @@ with sync_playwright() as playwright:
         abort() { this.aborted = true; }
     }""")
     page.reload()
+    player.fill("Ира")
+    assert history.locator("li").count() == 0
+    player.fill(" лена ")
+    assert history.locator("li").count() == 7
+    assert "60 из 60" in history.locator(".best").all_inner_texts()[-1]
+    assert "неверная подпись" not in page.evaluate("JSON.stringify(localStorage)")
     button("Запоминание карточек").click()
     assert page.locator("#voice summary").is_visible(), "Нет голосового ответа"
     page.locator("#voice summary").click()
@@ -154,9 +185,9 @@ with sync_playwright() as playwright:
     reply = page.locator("#reply")
     reply.fill("неверная подпись")
     button("Проверить").click()
-    assert "не совпадает" in page.locator("#feedback").inner_text()
+    assert "Неправильно" in page.locator("#feedback").inner_text()
     assert page.locator("#caption").inner_text()
-    button("Знаю").click()
+    assert not button("Знаю").is_visible()
     button("Далее").click()
     assert not reply.input_value()
     page.evaluate("window.pack = 'downloadable'")
@@ -170,9 +201,9 @@ with sync_playwright() as playwright:
     actual = page.evaluate("Object.values(data.images).find(c => c.image === document.querySelector('#photo').src).answer")
     reply.fill("  " + actual.upper().replace("Ё", "Е").replace(" ", "   ") + "?!")
     button("Проверить").click()
-    assert "Верно" in page.locator("#feedback").inner_text()
+    assert "Правильно" in page.locator("#feedback").inner_text()
     assert page.locator("#caption").inner_text() == actual
-    assert button("Не знаю").is_visible()
+    assert not button("Не знаю").is_visible()
     button("Далее").click()
     page.locator("#voice summary").click()
     button("Диктовать").click()
@@ -191,5 +222,20 @@ with sync_playwright() as playwright:
     page.get_by_text("Распознавание на устройстве недоступно", exact=False).wait_for()
     assert not button("Диктовать").is_visible()
     assert reply.is_editable()
+    button("В меню").click()
+    page.evaluate("""Object.defineProperty(window, 'localStorage', {
+        get() { throw new DOMException('blocked', 'SecurityError'); }
+    })""")
+    player.fill("Гость")
+    assert page.locator("#storageWarning").is_visible()
+    button("Как на олимпиаде").click()
+    button("Далее").click()
+    button("Далее").click()
+    assert "0 из 60" in history.locator(".best").inner_text()
+    button("В меню").click()
+    player.fill("Друг")
+    assert history.locator("li").count() == 0
+    player.fill("Гость")
+    assert history.locator("li").count() == 1
     browser.close()
     print("Оба режима проверены офлайн")
